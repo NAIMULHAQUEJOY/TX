@@ -1,122 +1,89 @@
-// =============================================
-// TenantX Backend
-// Company: Netherline Innovations
-// File: app.js
-// =============================================
+// ============================================================
+// FILE: src/app.js
+// PURPOSE: Express app — middleware + all routes mounted
+// ============================================================
 
 require("dotenv").config();
 
-const express = require("express");
-const cors = require("cors");
-const helmet = require("helmet");
-const morgan = require("morgan");
-const compression = require("compression");
+const express      = require("express");
+const cors         = require("cors");
+const helmet       = require("helmet");
+const morgan       = require("morgan");
+const compression  = require("compression");
 const cookieParser = require("cookie-parser");
+const path         = require("path");
 
-const authLimiter = require("./security/rateLimiter");
+const authLimiter  = require("./security/rateLimiter");
+const errorHandler = require("./middleware/errorHandler");
+
+// --- Route imports ---
+const authRoutes      = require("./routes/auth/authRoutes");
+const billingRoutes   = require("./routes/billing/billingRoutes");
+const complaintRoutes = require("./routes/complaint/complaintRoutes");
+const pdfRoutes       = require("./routes/pdf/pdfRoutes");
+const noticeRoutes    = require("./routes/notice/noticeRoutes");
+const buildingRoutes  = require("./routes/buildings/buildingRoutes");
 
 const app = express();
 
-// =============================================
-// SECURITY MIDDLEWARE
-// =============================================
+// ============================================================
+// SECURITY & STANDARD MIDDLEWARE
+// ============================================================
 
 app.use(
   cors({
-    origin: process.env.FRONTEND_URL,
+    origin: process.env.FRONTEND_URL || "http://localhost:3000",
     credentials: true,
   })
 );
 
 app.use(helmet());
-
 app.use(compression());
-
 app.use(morgan("dev"));
-
 app.use(express.json());
-
 app.use(express.urlencoded({ extended: true }));
-
 app.use(cookieParser());
 
-// =============================================
-// STATIC FILES
-// =============================================
+// ============================================================
+// STATIC FILES (serve generated PDFs directly)
+// ============================================================
+app.use("/pdfs", express.static(path.join(__dirname, "pdfs")));
 
-app.use("/uploads", express.static("src/uploads"));
+// ============================================================
+// ROUTES
+// ============================================================
 
-app.use("/pdfs", express.static("src/pdfs"));
+// Auth — rate limited (10 req / 15 min)
+app.use("/api/auth",       authLimiter, authRoutes);
 
-// =============================================
-// IMPORT ROUTES
-// =============================================
+// Core features
+app.use("/api/billing",    billingRoutes);
+app.use("/api/complaints", complaintRoutes);
+app.use("/api/pdfs",       pdfRoutes);
+app.use("/api/notices",    noticeRoutes);
+app.use("/api/buildings",  buildingRoutes);
 
-const applicationRoutes = require("./routes/applications");
-
-const authRoutes = require("./routes/auth/authRoutes");
-
-const buildingRoutes = require("./routes/buildings/buildingRoutes");
-
-const billingRoutes = require("./routes/billing");
-
-// =============================================
-// DEBUG CHECKS
-// =============================================
-
-console.log("applications:", typeof applicationRoutes);
-
-console.log("auth:", typeof authRoutes);
-
-console.log("buildings:", typeof buildingRoutes);
-
-console.log("billing:", typeof billingRoutes);
-
-// =============================================
-// API ROUTES
-// =============================================
-
-app.use("/api/applications", applicationRoutes);
-
-app.use("/api/auth", authLimiter, authRoutes);
-
-app.use("/api/buildings", buildingRoutes);
-
-app.use("/api/billing", billingRoutes);
-
-// =============================================
+// ============================================================
 // HEALTH CHECK
-// =============================================
-
+// ============================================================
 app.get("/", (req, res) => {
-  res.status(200).json({
+  res.json({
     success: true,
     message: "TenantX Backend Running 🚀",
+    version: "1.0.0",
   });
 });
 
-// =============================================
+// ============================================================
 // 404 HANDLER
-// =============================================
-
+// ============================================================
 app.use((req, res) => {
-  return res.status(404).json({
-    success: false,
-    message: "Route Not Found",
-  });
+  res.status(404).json({ success: false, message: "Route not found" });
 });
 
-// =============================================
-// GLOBAL ERROR HANDLER
-// =============================================
-
-app.use((err, req, res, next) => {
-  console.error("GLOBAL ERROR:", err);
-
-  return res.status(500).json({
-    success: false,
-    message: "Internal Server Error",
-  });
-});
+// ============================================================
+// GLOBAL ERROR HANDLER (must be last)
+// ============================================================
+app.use(errorHandler);
 
 module.exports = app;

@@ -1,38 +1,64 @@
+// ============================================================
+// FILE: src/sockets/index.js
+// PURPOSE: Initialize Socket.IO and handle all real-time rooms
+//          REPLACES the duplicate socket.js at root
+// ROOMS:
+//   tenant:<user_id>  — for a specific tenant
+//   owner:<user_id>   — for a specific owner
+//   admin             — for admins
+// ============================================================
+
 const socketIO = require("socket.io");
-const registerHandlers = require("./handlers");
 
 let io;
 
 const initSocket = (server) => {
   io = socketIO(server, {
     cors: {
-      origin: "*"
-    }
+      // Use FRONTEND_URL from .env for security — not wildcard
+      origin: process.env.FRONTEND_URL || "http://localhost:3000",
+      methods: ["GET", "POST"],
+      credentials: true,
+    },
   });
 
   io.on("connection", (socket) => {
-    console.log("🔌 Socket connected:", socket.id);
+    console.log(`🔌 Socket connected: ${socket.id}`);
 
-    socket.on("join_room", (room) => {
-      socket.join(room);
+    // Client sends { role: "tenant"|"owner"|"admin", user_id: "uuid" }
+    socket.on("join_room", ({ role, user_id }) => {
+      if (!role || !user_id) return;
+
+      const r = role.toLowerCase();
+
+      if (r === "tenant") {
+        socket.join(`tenant:${user_id}`);
+        console.log(`   ↳ Joined room tenant:${user_id}`);
+      }
+
+      if (r === "owner") {
+        socket.join(`owner:${user_id}`);
+        console.log(`   ↳ Joined room owner:${user_id}`);
+      }
+
+      if (r === "admin") {
+        socket.join("admin");
+        console.log(`   ↳ Joined room admin`);
+      }
     });
 
     socket.on("disconnect", () => {
-      console.log("❌ Socket disconnected:", socket.id);
+      console.log(`❌ Socket disconnected: ${socket.id}`);
     });
   });
 
-  registerHandlers(io);
-
   return io;
 };
 
+// Access io instance anywhere in the app
 const getIO = () => {
-  if (!io) throw new Error("Socket not initialized");
+  if (!io) throw new Error("Socket.IO not initialized. Call initSocket first.");
   return io;
 };
 
-module.exports = {
-  initSocket,
-  getIO
-};
+module.exports = { initSocket, getIO };

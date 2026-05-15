@@ -1,19 +1,21 @@
+// ============================================================
+// FILE: src/routes/billing/billingRoutes.js
+// PURPOSE: All billing related routes with auth + role guards
+// BASE URL: /api/billing
+// ============================================================
+
 const router = require("express").Router();
 
-// Controllers
-const { createBillController } = require("../controllers/billing/billController");
-const { payBill } = require("../controllers/billing/paymentController");
-const { getRevenueDashboard } = require("../controllers/billing/adminFinanceController");
-const { getTenantTimeline } = require("../controllers/billing/timelineController");
+const { createBillController, getBillsController, getTenantBillsController } = require("../../controllers/billing/billController");
+const { payBill, getPaymentHistory } = require("../../controllers/billing/paymentController");
 
-// Middleware (IMPORTANT for SaaS)
-const authMiddleware = require("../middleware/authMiddleware");
-const roleMiddleware = require("../middleware/roleMiddleware");
+const authMiddleware = require("../../middleware/authMiddleware");
+const roleMiddleware = require("../../middleware/roleMiddleware");
 
-// =======================
-// BILLING CORE
-// =======================
+// ----- BILLS -----
 
+// Owner/admin creates a bill for a tenant
+// POST /api/billing/bill
 router.post(
   "/bill",
   authMiddleware,
@@ -21,6 +23,27 @@ router.post(
   createBillController
 );
 
+// Admin/owner sees all bills
+// GET /api/billing/bills
+router.get(
+  "/bills",
+  authMiddleware,
+  roleMiddleware(["owner", "admin"]),
+  getBillsController
+);
+
+// Tenant sees their own bills
+// GET /api/billing/tenant/:tenant_id
+router.get(
+  "/tenant/:tenant_id",
+  authMiddleware,
+  getTenantBillsController
+);
+
+// ----- PAYMENTS -----
+
+// Tenant pays a bill
+// POST /api/billing/pay
 router.post(
   "/pay",
   authMiddleware,
@@ -28,26 +51,12 @@ router.post(
   payBill
 );
 
-// =======================
-// ADMIN DASHBOARD
-// =======================
-
+// Get payment history for a tenant
+// GET /api/billing/payments/:tenant_id
 router.get(
-  "/admin/revenue",
+  "/payments/:tenant_id",
   authMiddleware,
-  roleMiddleware(["admin"]),
-  getRevenueDashboard
-);
-
-// =======================
-// TENANT VIEW
-// =======================
-
-router.get(
-  "/tenant/:tenant_id/timeline",
-  authMiddleware,
-  roleMiddleware(["tenant", "owner", "admin"]),
-  getTenantTimeline
+  getPaymentHistory
 );
 
 module.exports = router;
